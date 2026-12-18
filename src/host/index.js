@@ -5,9 +5,12 @@
  * omdsh-dev/DSH-better-sidebar): the git.* routes of its fenced /sidebar/api
  * JSON RPC, re-homed under this plugin's own /git-panel/api prefix so the two
  * plugins can coexist. Command execution, porcelain parsing, worktree
- * discovery and the browser-trust fence are verbatim ports of the upstream
- * sources (src/git.ts, src/trust-fence.ts, src/wire.ts, src/session-path.ts);
- * only the route dispatch below is new glue.
+ * discovery and the response wire are verbatim ports of the upstream sources
+ * (src/git.ts, src/wire.ts, src/session-path.ts); only the route dispatch
+ * below is new glue. The route's admission (Host/Origin fence + browser
+ * authentication) belongs to the WebServer: a registered route requires
+ * authentication by default since DSH 0.2.2-rc.2, and its handler only runs
+ * after that gate admits the request.
  *
  * Every git command runs with `-C` on the SESSION's working directory
  * (header first, client summary cwd only while hydrating), and an optional
@@ -17,7 +20,6 @@
 import { join, isAbsolute, resolve } from 'node:path'
 import { stat, open } from 'node:fs/promises'
 import * as git from './git.js'
-import { isTrustedApiRequest } from './trust-fence.js'
 import { readJsonBody, requireString, SidebarError, writeError, writeJson, writeOk } from './wire.js'
 import { resolveSessionPath } from './session-path.js'
 
@@ -25,18 +27,18 @@ import { resolveSessionPath } from './session-path.js'
 export const name = 'dsh-sidebar-git'
 
 /**
- * Services required before mounting: the route table, session store, and the
- * connection service whose admission (Host/Origin fence + browser
- * authentication, the exact gate the /api bridge applies) decides every
- * request.
+ * Services required before mounting: the route table and the session store.
+ * Request admission is left to `webServer`: its registered routes require
+ * authentication by default, which applies the connection service's
+ * Host/Origin fence and browser credential check before the handler runs.
  *
- * `workingDirectory` (DSH 0.2.1+) is deliberately NOT declared here: it does
- * not exist on 0.2.0 profiles, and a required injection would keep the whole
+ * `workingDirectory` (DSH 0.2.1+) is deliberately NOT declared here: a
+ * profile may omit its row, and a required injection would keep the whole
  * plugin from mounting there. `apply` waits for it through `ctx.inject`
  * instead, so the plugin mounts either way and falls back to the session
  * header when the service is absent.
  */
-export const inject = ['webServer', 'sessions', 'connection']
+export const inject = ['webServer', 'sessions']
 
 /**
  * The session's EFFECTIVE working directory on DSH 0.2.1+.
@@ -306,8 +308,8 @@ function buildApi(ctx, workingDirectoryOf) {
 }
 
 /**
- * Plugin body: mount the fenced /git-panel/api routes.
- * @param ctx - host plugin context (webServer, sessions, connection).
+ * Plugin body: mount the /git-panel/api routes.
+ * @param ctx - host plugin context (webServer, sessions).
  */
 export function apply(ctx) {
   // Optional 0.2.1+ dependency: wait for the effective-directory service
@@ -320,35 +322,11 @@ export function apply(ctx) {
     waiting.effect(() => () => { workingDirectory = undefined }, 'dsh-sidebar-git: workingDirectory')
   })
 
-  // Delegate admission to the connection service, the same authority the /api
-  // bridge uses: requestRejection() applies the Host/Origin fence AND requires
-  // an authenticated browser Peer (the launch-token cookie). It answers with
-  // the HTTP status to send back, or undefined when the caller may proceed.
-  //
-  // The fallback exists for a DSH whose connection service predates
-  // requestRejection (0.2.0 offers no admission method at all): the copied
-  // fence applies that release's rules, reading the same service's configured
-  // trustedHosts (the connection row in the profile patch) so the route never
-  // invents an authority list of its own.
-  const reject = (req, res) => {
-    const connection = ctx.connection
-    if (typeof connection?.requestRejection === 'function') {
-      const rejection = connection.requestRejection(req)
-      if (rejection === undefined) return false
-      res.statusCode = rejection
-      res.end()
-      return true
-    }
-    if (isTrustedApiRequest(req, connection?.trustedHosts ?? [])) return false
-    writeJson(res, 403, { ok: false, error: { code: 'forbidden', message: 'forbidden' } })
-    return true
-  }
   const api = buildApi(ctx, () => workingDirectory)
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/git-panel/api',
     handler: async (req, res) => {
-      if (reject(req, res)) return
       if (req.method !== 'POST') {
         writeJson(res, 405, { ok: false, error: { code: 'method-error', message: 'method not allowed' } })
         return

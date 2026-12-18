@@ -11,7 +11,8 @@
     "./package.json": "./package.json"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.5 <0.4.0-0"
   },
   "dsh": {
     "manifestVersion": 1,
@@ -63,7 +64,6 @@
     "esbuild": "^0.28.2"
   },
   "peerDependencies": {
-    "react": "^18.2.0",
-    "@deepseek-ai/dsh": ">=0.2.0-rc.2 <0.3.0"
+    "react": "^19.3.1"
   }
 }

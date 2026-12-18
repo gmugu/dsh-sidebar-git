@@ -9,7 +9,7 @@ provenance notes; only the route prefix, glue, and locale subset are new).
 
 ## Install
 
-Requires DSH `>=0.2.0-rc.2 <0.3.0` (declared as a peer dependency) and
+Requires DSH `>=0.2.2-rc.5 <0.4.0-0` (declared as `engines.dsh`) and
 Node ≥ 20.
 
 - **DSH Web UI**: Plugins page → install a bundle, target
@@ -50,17 +50,17 @@ restart before the new client-module generation is served.
   + `fs.read` (untracked fallback; text and binary reads both report the real
   `size` and a `truncated` flag). Every command runs with `-C` on the
   session's working directory; optional worktree/repo targets are validated
-  against the authoritative registry. Requests pass the same loopback/Origin
-  trust fence as the `/api` gateway: the connection service's own
-  `isTrusted()` (its configured `trustedHosts` row is the single source of
-  truth; the copied fence is only the fallback).
+  against the authoritative registry. The WebServer admits requests before
+  the handler runs: registered routes require authentication by default, so
+  the connection service's Host/Origin fence and browser credential check
+  apply (including non-loopback bind addresses and configured `trustedHosts`).
 
 ## Layout
 
 The repository root **is** the package root — these entries sit directly beside
 each other:
 
-- `src/host/` — `git.ts` / `trust-fence.ts` / `wire.ts` / `session-path.ts`
+- `src/host/` — `git.ts` / `wire.ts` / `session-path.ts`
   (verbatim upstream, type-stripped at build) + `index.js` (new glue).
 - `src/client/` — `GitPanel.tsx` (upstream GitLens, store dependency replaced
   by an always-armed workspace fence), `GitDiffPane.tsx` (upstream DiffPane,

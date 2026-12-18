@@ -9,7 +9,7 @@ DSH 原生右侧边栏里的独立 Git 面板标签页 —— 从
 
 ## 安装
 
-要求 DSH `>=0.2.0-rc.2 <0.3.0`（以 peer 依赖声明）与 Node ≥ 20。
+要求 DSH `>=0.2.2-rc.5 <0.4.0-0`（以 `engines.dsh` 声明）与 Node ≥ 20。
 
 - **DSH Web 界面**：插件页 → 安装 bundle，目标填
   `https://github.com/gmugu/dsh-sidebar-git`。
@@ -42,13 +42,15 @@ DSH 原生右侧边栏里的独立 Git 面板标签页 —— 从
   log/commit-diff/show/worktrees/discard/revert/cherry-pick`，外加 `fs.read`
   （未跟踪文件的读取回退；文本与二进制读取都会返回真实 `size` 与 `truncated`）。
   每条命令都以 `-C` 在会话的工作目录下执行；可选的工作树/仓库目标会先与权威
-  注册表校验。请求要过与 `/api` 网关相同的 loopback/Origin 信任围栏。
+  注册表校验。请求由 WebServer 在进入 handler 前完成准入：注册路由默认要求
+  认证，connection 服务的 Host/Origin 围栏与浏览器凭证校验都会生效（包括非
+  loopback 的监听地址以及已配置的 `trustedHosts`）。
 
 ## 目录结构
 
 **仓库根目录本身就是包根**，以下条目彼此平级：
 
-- `src/host/` —— `git.ts` / `trust-fence.ts` / `wire.ts` / `session-path.ts`
+- `src/host/` —— `git.ts` / `wire.ts` / `session-path.ts`
   （逐字上游，构建时去类型）+ `index.js`（新增胶水）。
 - `src/client/` —— `GitPanel.tsx`（上游 GitLens，sidebar store 依赖换成了
   永远武装的工作区围栏）、`GitDiffPane.tsx`（上游 DiffPane，只保留 git 分支）、

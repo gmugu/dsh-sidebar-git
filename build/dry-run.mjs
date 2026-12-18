@@ -232,12 +232,19 @@ console.log(`route/api parity ✓ — ${new Set(clientMethods).size} method(s)`)
 // are easy to undo by accident, so the gate names them explicitly.
 for (const [label, text, needle] of [
   ['host reads the effective working directory', hostSource, 'workingDirectory'],
-  ['host delegates admission to the connection service', hostSource, 'requestRejection'],
   ['client resolves its API against the document base', apiSource, 'document.baseURI'],
 ]) {
   if (!text.includes(needle)) throw new Error(`${label} — expected to find "${needle}" in the source`)
 }
-console.log('upgrade-compatibility surface ✓ — workingDirectory, requestRejection, document.baseURI')
+// Admission belongs to the WebServer (registered routes require authentication
+// by default): the host must not run its own Host/Origin gate, whose copied
+// 0.2.0 logic rejected non-loopback bind addresses on newer DSH versions.
+for (const forbidden of ['requestRejection', 'isTrustedApiRequest', 'trustedHosts']) {
+  if (hostSource.includes(forbidden)) {
+    throw new Error(`host must leave route admission to the WebServer — found "${forbidden}" in src/host/index.js`)
+  }
+}
+console.log('upgrade-compatibility surface ✓ — workingDirectory, WebServer route admission, document.baseURI')
 
 const localeSource = await source('../src/client/locales.ts')
 const LOCALES = ['zh', 'en', 'ja', 'es', 'fr', 'de', 'ru', 'pt']

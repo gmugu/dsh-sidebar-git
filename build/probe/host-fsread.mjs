@@ -6,8 +6,8 @@
  * captures the registered route handler and drives it with mocked request and
  * response objects, so the assertions cover the artifact the deployed host
  * loads: the discriminated `kind` union the client switches on, the `size` and
- * `truncated` metadata the pane's notice reads, the browser-trust fence, and the
- * error envelope for a missing file.
+ * `truncated` metadata the pane's notice reads, the WebServer-owned admission
+ * default, and the error envelope for a missing file.
  */
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -43,7 +43,6 @@ export async function run() {
     let route
     apply({
       sessions: { get: () => ({ header: { cwd: dir } }) },
-      connection: { trustedHosts: [] },
       webServer: { register: (value) => { route = value; return () => {} } },
       effect: (fn) => fn(),
       // No workingDirectory service on this fake DSH: the optional wait never
@@ -54,6 +53,11 @@ export async function run() {
       report.check('apply() registers the route table', false)
       return report.finish()
     }
+    report.check(
+      'route leaves admission to the WebServer (default auth: required)',
+      route.auth === undefined || route.auth === 'required',
+      `auth=${JSON.stringify(route.auth)}`,
+    )
 
     const call = async (path, host = '127.0.0.1:3080') => {
       const payload = JSON.stringify({ sessionId: 'probe', path })
@@ -100,9 +104,6 @@ export async function run() {
       binaryValue?.kind === 'binary' && typeof binaryValue?.head === 'string' && binaryValue.head.length > 0,
       `kind=${JSON.stringify(binaryValue?.kind)}`,
     )
-
-    const fenced = await call(textPath, 'evil.example.com')
-    report.check('a non-loopback Host is refused', fenced.status === 403 && fenced.json.error?.code === 'forbidden')
 
     const missing = await call(join(dir, 'nope.txt'))
     report.check('a missing path fails with fs-error', missing.json.error?.code === 'fs-error', JSON.stringify(missing.json.error))

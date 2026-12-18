@@ -1,9 +1,9 @@
 /**
  * Build script for dsh-sidebar-git.
  *
- * - Host: the copied upstream TypeScript modules (git / trust-fence / wire /
- *   session-path) are type-stripped to ESM under lib/; the hand-written
- *   glue src/host/index.js is copied as-is.
+ * - Host: the copied upstream TypeScript modules (git / wire / session-path)
+ *   are type-stripped to ESM under lib/; the hand-written glue
+ *   src/host/index.js is copied as-is.
  * - Client: src/client/index.tsx is bundled (esbuild, cjs) into the DSH
  *   browser-module wrapper:
  *
@@ -39,7 +39,6 @@ mkdirSync(lib, { recursive: true })
 await build({
   entryPoints: [
     join(src, 'host', 'git.ts'),
-    join(src, 'host', 'trust-fence.ts'),
     join(src, 'host', 'wire.ts'),
     join(src, 'host', 'session-path.ts'),
   ],
@@ -208,6 +207,9 @@ function resolvedEntry(specifier) {
 
 const primitivesEntries = [
   process.env.DSH_PRIMITIVES_ENTRY,
+  // DSH 0.2.3-alpha.2+ makes the package root an empty Host entry and moves
+  // the browser exports to ./client, so the client bundle must be preferred.
+  ...dshPackageEntries(join('dsh-client-ui-primitives', 'lib', 'client.js')),
   resolvedEntry(PRIMITIVES_ID),
   ...dshPackageEntries(join('dsh-client-ui-primitives', 'lib', 'index.js')),
 ].filter(entry => typeof entry === 'string' && entry !== '')
@@ -217,7 +219,8 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** Collect the names a module's `export { … }` statements declare. */
+/** Collect the names a module exports — ESM `export { … }` statements or the
+ *  browser bundle's CommonJS `exports.name = …` assignments. */
 function declaredExports(moduleSource) {
   const declared = new Set()
   for (const statement of moduleSource.matchAll(/export\s*\{([^}]*)\}/g)) {
@@ -226,6 +229,7 @@ function declaredExports(moduleSource) {
       if (name !== undefined && name !== '') declared.add(name)
     }
   }
+  for (const hit of moduleSource.matchAll(/\bexports\.([A-Za-z_$][\w$]*)\s*=/g)) declared.add(hit[1])
   return declared
 }
 
