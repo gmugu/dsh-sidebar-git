@@ -708,39 +708,9 @@ export function GitPanel(props: GitPanelProps) {
 
       {status !== null && status.isRepo && (
         <>
-          {status.truncated === true && (
-            <div className={css.gitEmpty}>{t('statusTruncated')}</div>
-          )}
-          <div className={css.gitSection}>
-            <div className={css.gitSectionHeader}>
-              <span>{t('staged')} ({stagedEntries.length})</span>
-              {stagedEntries.length > 0 && (
-                <button type="button" className={css.gitLink} disabled={busy} onClick={() => { void stageAll(true) }}>
-                  {t('unstageAll')}
-                </button>
-              )}
-            </div>
-            {stagedEntries.length === 0 && <div className={css.gitEmpty}>{t('noChanges')}</div>}
-            {stagedEntries.map(entry => renderEntry(entry, true))}
-          </div>
-          <div className={css.gitSection}>
-            <div className={css.gitSectionHeader}>
-              <span>{t('unstaged')} ({unstagedEntries.length})</span>
-              {unstagedEntries.length > 0 && (
-                <span className={css.gitSectionActions}>
-                  <button type="button" className={css.gitLink} data-danger="true" disabled={busy} onClick={() => { discardAll() }}>
-                    {t('discardAll')}
-                  </button>
-                  <button type="button" className={css.gitLink} disabled={busy} onClick={() => { void stageAll(false) }}>
-                    {t('stageAll')}
-                  </button>
-                </span>
-              )}
-            </div>
-            {unstagedEntries.length === 0 && <div className={css.gitEmpty}>{t('noChanges')}</div>}
-            {unstagedEntries.map(entry => renderEntry(entry, false))}
-          </div>
-
+          {/* The composer sits directly under the branch row: committing is
+              the primary action and should not require scrolling past long
+              file lists. It still describes only the staged set below. */}
           <div className={css.gitCommit}>
             <div className={css.gitCommitField}>
               <textarea
@@ -797,6 +767,38 @@ export function GitPanel(props: GitPanelProps) {
           {actionError === null && pushedSummary !== null && (
             <div className={css.gitEmpty}>{t('pushSuccess', { summary: pushedSummary })}</div>
           )}
+          {status.truncated === true && (
+            <div className={css.gitEmpty}>{t('statusTruncated')}</div>
+          )}
+          <div className={css.gitSection}>
+            <div className={css.gitSectionHeader}>
+              <span>{t('staged')} ({stagedEntries.length})</span>
+              {stagedEntries.length > 0 && (
+                <button type="button" className={css.gitLink} disabled={busy} onClick={() => { void stageAll(true) }}>
+                  {t('unstageAll')}
+                </button>
+              )}
+            </div>
+            {stagedEntries.length === 0 && <div className={css.gitEmpty}>{t('noChanges')}</div>}
+            {stagedEntries.map(entry => renderEntry(entry, true))}
+          </div>
+          <div className={css.gitSection}>
+            <div className={css.gitSectionHeader}>
+              <span>{t('unstaged')} ({unstagedEntries.length})</span>
+              {unstagedEntries.length > 0 && (
+                <span className={css.gitSectionActions}>
+                  <button type="button" className={css.gitLink} data-danger="true" disabled={busy} onClick={() => { discardAll() }}>
+                    {t('discardAll')}
+                  </button>
+                  <button type="button" className={css.gitLink} disabled={busy} onClick={() => { void stageAll(false) }}>
+                    {t('stageAll')}
+                  </button>
+                </span>
+              )}
+            </div>
+            {unstagedEntries.length === 0 && <div className={css.gitEmpty}>{t('noChanges')}</div>}
+            {unstagedEntries.map(entry => renderEntry(entry, false))}
+          </div>
 
           <div className={css.gitSection}>
             <div className={css.gitSectionHeader}><span>{t('history')}</span></div>
