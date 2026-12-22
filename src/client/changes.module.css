@@ -513,6 +513,8 @@
   flex: none;
 }
 .iconButton:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+/* An engaged preview mode (side-by-side diff) keeps its icon tinted. */
+.iconButton[data-active='true'] { color: var(--dsw-alias-brand-primary); }
 /* A destructive row action (discard / delete) tints red on hover: the icon
    alone is quiet, the intent is not. */
 .iconButton[data-danger='true']:hover:not(:disabled) { color: var(--dsw-alias-state-error-primary); }

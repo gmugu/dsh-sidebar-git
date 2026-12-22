@@ -126,6 +126,93 @@ export function pairMods(rows: readonly DiffRow[]): DiffRow[] {
   return out
 }
 
+/** One side-by-side row: the old-side cell, the new-side cell, or a
+ *  full-width metadata row. */
+export interface SplitDiffRow {
+  /** Old-side cell; absent when the run only adds lines. */
+  readonly left?: DiffRow
+  /** New-side cell; absent when the run only deletes lines. */
+  readonly right?: DiffRow
+  /** Full-width metadata row (`\ No newline at end of file`), never split. */
+  readonly meta?: DiffRow
+}
+
+/**
+ * Pair a hunk's rows for the side-by-side view. Context rows sit on both
+ * sides; each contiguous deletion/addition run aligns its two sides.
+ * Rewrite pairs keep their content-based pairing (`pair` ids) even when
+ * `pairMods` moved a match within the run; the remaining pure rows pair
+ * positionally, and a longer side ends in single-cell rows with an empty
+ * counterpart. Pure, so the probe can pin the pairing without React.
+ * @param rows - rows of one hunk (or an expanded fold), in display order.
+ * @returns rows in the order the split view draws them.
+ */
+export function splitDiffRows(rows: readonly DiffRow[]): SplitDiffRow[] {
+  const out: SplitDiffRow[] = []
+  let oldRun: DiffRow[] = []
+  let newRun: DiffRow[] = []
+
+  const flush = (): void => {
+    if (oldRun.length === 0 && newRun.length === 0) return
+    const newByPair = new Map<number, DiffRow>()
+    for (const row of newRun) {
+      if (row.kind === 'mod' && row.pair !== undefined) newByPair.set(row.pair, row)
+    }
+    const usedNew = new Set<DiffRow>()
+    const partnerOf = new Map<DiffRow, DiffRow>()
+    for (const row of oldRun) {
+      if (row.kind !== 'mod' || row.pair === undefined) continue
+      const partner = newByPair.get(row.pair)
+      if (partner === undefined || usedNew.has(partner)) continue
+      partnerOf.set(row, partner)
+      usedNew.add(partner)
+    }
+    const remainingNew = newRun.filter(row => !usedNew.has(row))
+    let nextNew = 0
+    for (const left of oldRun) {
+      const partner = partnerOf.get(left)
+      if (partner !== undefined) {
+        out.push({ left, right: partner })
+        continue
+      }
+      const right = remainingNew[nextNew]
+      if (right !== undefined) {
+        out.push({ left, right })
+        nextNew += 1
+      } else {
+        out.push({ left })
+      }
+    }
+    while (nextNew < remainingNew.length) {
+      out.push({ right: remainingNew[nextNew]! })
+      nextNew += 1
+    }
+    oldRun = []
+    newRun = []
+  }
+
+  for (const row of rows) {
+    if (row.kind === 'meta') {
+      flush()
+      out.push({ meta: row })
+    } else if (row.kind === 'context') {
+      flush()
+      out.push({ left: row, right: row })
+    } else if (row.kind === 'del' || (row.kind === 'mod' && row.oldLine !== undefined)) {
+      oldRun.push(row)
+    } else if (row.kind === 'add' || (row.kind === 'mod' && row.newLine !== undefined)) {
+      newRun.push(row)
+    } else {
+      // A future row kind with neither side still deserves a place in the
+      // document; show it across both columns instead of dropping it.
+      flush()
+      out.push({ left: row, right: row })
+    }
+  }
+  flush()
+  return out
+}
+
 /** One rendered hunk: change rows plus the surrounding context window. */
 export interface HunkSegment { readonly kind: 'hunk'; readonly rows: readonly DiffRow[] }
 

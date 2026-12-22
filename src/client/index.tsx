@@ -141,6 +141,8 @@ function GitTabBody(props: GitTabBodyProps): ReactNode {
   const scope = useMemo((): SessionScope => ({ sessionId, cwd }), [sessionId, cwd])
   const preview = useStore((state: GitStoreState) => state.preview)
   const paneHeight = useStore((state: GitStoreState) => state.paneHeight)
+  // An old store instance created before this field existed defaults to split.
+  const diffSplit = useStore((state: GitStoreState) => state.diffSplit !== false)
   // The preview pane's "open original file" action: mint the changed file's
   // dsh-resource address in this tab's session and let the Sidebar's file
   // provider open it (the shipped files panel's own row-click pattern). Only a
@@ -170,6 +172,8 @@ function GitTabBody(props: GitTabBodyProps): ReactNode {
           target={{ kind: 'git', ref: preview }}
           scope={scope}
           height={paneHeight}
+          split={diffSplit}
+          onSplitChange={(split) => { actions.setDiffSplit(split) }}
           onHeightCommit={(height) => { actions.setPaneHeight(height) }}
           onOpenOriginal={openOriginal}
           onClose={() => { actions.setPreview(null) }}

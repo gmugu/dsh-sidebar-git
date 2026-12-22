@@ -11,7 +11,10 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { t } from '../locales.ts'
-import { coalesceInline, MIN_FOLD, modInlineDiffs, type DiffRow, type DiffSegment, type FoldSegment } from './rows.ts'
+import {
+  coalesceInline, MIN_FOLD, modInlineDiffs, splitDiffRows,
+  type DiffRow, type DiffSegment, type FoldSegment, type SplitDiffRow,
+} from './rows.ts'
 import { hasBlockComment, isColored, scanLine, type CodeToken, type TokenType } from './highlight.ts'
 import css from './diff.module.css'
 
@@ -78,6 +81,8 @@ export interface DiffRowsProps {
   segments: readonly DiffSegment[]
   /** Syntax language id (langOfPath); undefined renders plain text. */
   lang?: string
+  /** Draw deletions and additions in two columns instead of one unified list. */
+  split?: boolean
   /** Fetch a git gap fold's hidden rows on demand (both sides' contents
    *  sliced by the fold's line ranges). Absent folds without `rows` — git's
    *  unemitted gaps without a resolver — stay non-expandable markers. */
@@ -85,7 +90,7 @@ export interface DiffRowsProps {
 }
 
 /** One file's diff rows: fold chips between hunks, highlighted code rows. */
-export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
+export function DiffRows({ segments, lang, split = false, resolveFold }: DiffRowsProps) {
   // Long diff lines expand by default; the set holds folded row keys.
   const [foldedLines, setFoldedLines] = useState<ReadonlySet<string>>(new Set())
   // Hunk-fold segments expanded by index; default collapsed.
@@ -113,6 +118,28 @@ export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
   const inlineMap = useMemo(() => modInlineDiffs(segments), [segments])
   const blockEntries = useMemo(() => diffBlockEntries(segments, lang), [segments, lang])
 
+  /** The syntax-colored text of one row, including rewrite inline tints. */
+  const renderText = (row: DiffRow): ReactNode => {
+    if (row.kind !== 'mod') {
+      return tokensToNodes(scanLine(row.text, lang, blockEntries.get(row) ?? false).tokens)
+    }
+    const inline = inlineMap.get(row)
+    if (inline === undefined) {
+      return tokensToNodes(scanLine(row.text, lang, blockEntries.get(row) ?? false).tokens)
+    }
+    // Coalesced change runs, each split into syntax tokens with block-comment
+    // state threaded across the runs of this line.
+    const side = coalesceInline(row.oldLine !== undefined ? inline.old : inline.next)
+    const nodes: ReactNode[] = []
+    let state = blockEntries.get(row) ?? false
+    for (const seg of side) {
+      const scan = scanLine(seg.text, lang, state)
+      state = scan.inBlock
+      nodes.push(...tokensToNodes(scan.tokens, seg.changed))
+    }
+    return nodes
+  }
+
   /** One diff row: colored sign + syntax-colored text, long-line fold toggle. */
   const renderDiffRow = (row: DiffRow, rowKey: string): ReactElement => {
     if (row.kind === 'meta') {
@@ -124,7 +151,6 @@ export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
     }
     const isLong = row.text.length > FOLD_THRESHOLD
     const isFolded = isLong && foldedLines.has(rowKey)
-    const blockEntry = blockEntries.get(row) ?? false
     return (
       <div
         key={rowKey}
@@ -150,25 +176,53 @@ export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
         <span className={css.lineNo}>{row.newLine !== undefined ? String(row.newLine) : ''}</span>
         <span className={css.sign}>{row.kind === 'del' || (row.kind === 'mod' && row.newLine === undefined) ? '-' : row.kind === 'add' || row.kind === 'mod' ? '+' : ' '}</span>
         <span className={css.text} data-folded={isFolded ? 'true' : undefined}>
-          {row.kind === 'mod' && (() => {
-            const inline = inlineMap.get(row)
-            if (inline === undefined) return tokensToNodes(scanLine(row.text, lang, blockEntry).tokens)
-            // Coalesced change runs, each split into syntax tokens with
-            // block-comment state threaded across the runs of this line.
-            const side = coalesceInline(row.oldLine !== undefined ? inline.old : inline.next)
-            const nodes: ReactNode[] = []
-            let state = blockEntry
-            for (const seg of side) {
-              const scan = scanLine(seg.text, lang, state)
-              state = scan.inBlock
-              nodes.push(...tokensToNodes(scan.tokens, seg.changed))
-            }
-            return nodes
-          })()}
-          {row.kind !== 'mod' && tokensToNodes(scanLine(row.text, lang, blockEntry).tokens)}
+          {renderText(row)}
         </span>
       </div>
     )
+  }
+
+  /** One cell of a split row: its own line number, sign, and code text. */
+  const renderSplitCell = (row: DiffRow | undefined, side: 'old' | 'new'): ReactElement => {
+    if (row === undefined) {
+      return <div className={css.splitCell} data-empty="true" />
+    }
+    const lineNo = side === 'old' ? row.oldLine : row.newLine
+    const changed = row.kind === 'del' || row.kind === 'add' || row.kind === 'mod'
+    return (
+      <div
+        className={css.splitCell}
+        data-kind={row.kind}
+        data-side={changed ? side : undefined}
+      >
+        <span className={css.lineNo}>{lineNo !== undefined ? String(lineNo) : ''}</span>
+        <span className={css.sign}>{changed ? (side === 'old' ? '-' : '+') : ' '}</span>
+        <span className={css.text}>{renderText(row)}</span>
+      </div>
+    )
+  }
+
+  /** One paired row: two cells, or a full-width metadata row. */
+  const renderSplitRow = (pair: SplitDiffRow, rowKey: string): ReactElement => {
+    if (pair.meta !== undefined) {
+      return (
+        <div key={rowKey} className={css.row} data-kind="meta">
+          <span className={css.metaText}>{pair.meta.text}</span>
+        </div>
+      )
+    }
+    return (
+      <div key={rowKey} className={css.splitRow}>
+        {renderSplitCell(pair.left, 'old')}
+        {renderSplitCell(pair.right, 'new')}
+      </div>
+    )
+  }
+
+  /** Render a hunk (or revealed fold) in the selected layout. */
+  const renderRows = (rows: readonly DiffRow[], keyBase: string): ReactNode => {
+    if (!split) return rows.map((row, index) => renderDiffRow(row, `${keyBase}-${String(index)}`))
+    return splitDiffRows(rows).map((pair, index) => renderSplitRow(pair, `${keyBase}-${String(index)}`))
   }
 
   let renderedRows = 0
@@ -179,7 +233,7 @@ export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
       renderedRows += rows.length
       return (
         <div key={`hunk-${String(segIndex)}`}>
-          {rows.map((row, index) => renderDiffRow(row, `${segIndex}-${String(index)}`))}
+          {renderRows(rows, String(segIndex))}
         </div>
       )
     }
@@ -245,7 +299,7 @@ export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
         }}
       >
         {isExpanded && revealed !== undefined
-          ? revealed.map((row, index) => renderDiffRow(row, `${segIndex}-${String(index)}`))
+          ? renderRows(revealed, `fold-${String(segIndex)}`)
           : (
             <span className={css.foldMarker} title={t('changesContext')}>
               {loading ? t('changesFoldLoading') : t('changesFold', { count: segment.count })}
@@ -257,7 +311,7 @@ export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
 
   const parts = segments.map(renderSegment)
   return (
-    <div className={css.rows}>
+    <div className={css.rows} data-view={split ? 'split' : 'unified'}>
       {parts}
       {renderedRows >= MAX_ROWS && !expandedAll && (
         <button type="button" className={css.expand} onClick={() => { setExpandedAll(true) }}>
@@ -267,4 +321,3 @@ export function DiffRows({ segments, lang, resolveFold }: DiffRowsProps) {
     </div>
   )
 }
-

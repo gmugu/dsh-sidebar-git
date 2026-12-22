@@ -44,6 +44,8 @@ export interface GitStoreState {
   /** The preview pane's committed height in px, or null while it has never
    *  been dragged — the pane then takes half of the panel. */
   paneHeight: number | null
+  /** Whether the preview pane draws text diffs side by side; starts enabled. */
+  diffSplit: boolean
   /**
    * The session scope (sessionId + cwd) this state was last used under.
    * Kept here, not in a component ref, so a remount can tell "same scope,
@@ -81,6 +83,8 @@ export interface GitStoreActions {
   setPreview(ref: SidebarDiffRef | null): void
   /** Commit a new preview pane height. */
   setPaneHeight(height: number): void
+  /** Switch the preview between side-by-side and unified diff layouts. */
+  setDiffSplit(split: boolean): void
   /** Mark the scope this state now belongs to, dropping the old checkout
    *  selection (only a real scope change calls this). */
   resetScope(scopeKey: string): void
@@ -107,6 +111,7 @@ export function createGitStore(): GitStoreHandle {
       commitMsg: '',
       preview: null,
       paneHeight: null,
+      diffSplit: true,
       scopeKey: '',
     }),
     actions: {
@@ -121,6 +126,9 @@ export function createGitStore(): GitStoreHandle {
       },
       setPaneHeight: (draft: GitStoreState, height: number) => {
         draft.paneHeight = height
+      },
+      setDiffSplit: (draft: GitStoreState, split: boolean) => {
+        draft.diffSplit = split
       },
       resetScope: (draft: GitStoreState, scopeKey: string) => {
         draft.scopeKey = scopeKey

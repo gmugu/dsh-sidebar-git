@@ -30,7 +30,7 @@ const requireStubs = {
     Button: () => null, Input: () => null, Menu: () => null, Modal: () => null,
     IconCloseOutlineRegular: () => null, IconCopyOutlineRegular: () => null,
     IconPlusOutlineMedium: () => null, IconRefreshOutlineRegular: () => null,
-    IconSparkleRegular: () => null,
+    IconSparkleRegular: () => null, IconCompareSplitOutlineRegular: () => null,
     IconBranchOutlineRegular: () => null,
     writeClipboard: () => {},
   },
@@ -153,27 +153,29 @@ if (bodyReg.options.store === undefined) throw new Error('the body registration 
 if (storeSpecs.length !== 1) throw new Error(`expected exactly one defineStore declaration, got ${storeSpecs.length}`)
 const spec = storeSpecs[0]
 if (typeof spec.init !== 'function') throw new Error('store spec needs init()')
-for (const action of ['publish', 'setCommitMsg', 'setPreview', 'setPaneHeight', 'resetScope']) {
+for (const action of ['publish', 'setCommitMsg', 'setPreview', 'setPaneHeight', 'setDiffSplit', 'resetScope']) {
   if (typeof spec.actions?.[action] !== 'function') throw new Error(`store spec is missing action "${action}"`)
 }
 const draft = spec.init()
-if (draft.view?.status !== null || draft.commitMsg !== '' || draft.preview !== null || draft.paneHeight !== null) {
-  throw new Error('store init() must start with an empty view, no draft, no preview, an unsized pane')
+if (draft.view?.status !== null || draft.commitMsg !== '' || draft.preview !== null || draft.paneHeight !== null || draft.diffSplit !== true) {
+  throw new Error('store init() must start with an empty view, no draft, no preview, an unsized pane, split diff on')
 }
 if (draft.scopeKey !== '') throw new Error('store init() must start with an unapplied scope')
 spec.actions.publish(draft, { status: { isRepo: true, entries: [] }, error: null })
 spec.actions.setCommitMsg(draft, 'wip')
 spec.actions.setPaneHeight(draft, 420)
+spec.actions.setDiffSplit(draft, false)
 if (draft.view.status?.isRepo !== true) throw new Error('publish must patch the view')
 if (draft.commitMsg !== 'wip') throw new Error('setCommitMsg must replace the draft')
 if (draft.paneHeight !== 420) throw new Error('setPaneHeight must commit the height')
+if (draft.diffSplit !== false) throw new Error('setDiffSplit must store the layout choice')
 spec.actions.setPreview(draft, { kind: 'commit', hash: 'abc', hashFull: 'a'.repeat(40), subject: 's' })
 if (draft.preview?.kind !== 'commit') throw new Error('setPreview must store the ref')
 // `resetScope` marks a genuinely changed scope and drops the old selection.
 spec.actions.resetScope(draft, 's1\u0000D:/y')
 if (draft.scopeKey !== 's1\u0000D:/y') throw new Error('resetScope must record the new scope')
 if (draft.view.selectedWorktree !== undefined) throw new Error('resetScope must drop the checkout selection')
-console.log('store spec: init + 5 actions verified ✓')
+console.log('store spec: init + 6 actions verified ✓')
 if (registered.titles.length !== 1) throw new Error('title slot not registered')
 console.log('APPLY MOCK OK')
 

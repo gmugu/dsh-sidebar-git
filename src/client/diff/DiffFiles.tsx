@@ -57,6 +57,8 @@ export interface DiffFilesProps {
   /** Start every file folded (a commit patch): its headers still name each
    *  file, and the reader unfolds what to read. */
   startFolded?: boolean
+  /** Draw deletions and additions in two columns for every expanded file. */
+  split?: boolean
   /** An already-parsed document. The pane parses a patch once for its own
    *  header stats and hands the result here, so the text is not parsed twice;
    *  absent (a standalone caller), `diff` is parsed here as before. */
@@ -68,7 +70,7 @@ export interface DiffFilesProps {
   resolveFold?: (file: DiffFile, segment: FoldSegment) => Promise<readonly DiffRow[]>
 }
 
-export function DiffFiles({ diff, untrackedPath, untrackedContent, startFolded = false, parsedFiles, resolveFold }: DiffFilesProps) {
+export function DiffFiles({ diff, untrackedPath, untrackedContent, startFolded = false, split = false, parsedFiles, resolveFold }: DiffFilesProps) {
   const parsed = useMemo<ParsedDiff>(() => {
     if (parsedFiles !== undefined) return { files: [...parsedFiles] }
     if (untrackedPath !== undefined) {
@@ -144,7 +146,12 @@ export function DiffFiles({ diff, untrackedPath, untrackedContent, startFolded =
           )}
         </button>
         {canExpand && fileExpanded && (
-          <DiffRows segments={segments} lang={langOfPath(to)} resolveFold={resolveFold !== undefined ? (segment) => loadFold(file, segment) : undefined} />
+          <DiffRows
+            segments={segments}
+            lang={langOfPath(to)}
+            split={split}
+            resolveFold={resolveFold !== undefined ? (segment) => loadFold(file, segment) : undefined}
+          />
         )}
       </div>
     )

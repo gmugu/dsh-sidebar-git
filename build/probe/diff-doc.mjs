@@ -23,7 +23,10 @@ export async function run() {
     const entry = fileURLToPath(new URL('../../src/client/diff/rows.ts', import.meta.url))
     const outfile = join(dir, 'rows.mjs')
     await esbuild({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'warning' })
-    const { untrackedFile, unifiedSegments, diffStats, displayPath, parseUnifiedDiff, modInlineDiffs, coalesceInline } = await import(pathToFileURL(outfile).href)
+    const {
+      untrackedFile, unifiedSegments, diffStats, displayPath, parseUnifiedDiff,
+      modInlineDiffs, coalesceInline, splitDiffRows,
+    } = await import(pathToFileURL(outfile).href)
 
     const path = 'tmp/hello.txt'
     const file = untrackedFile(path, 'hello line 1\nhello line 2\n')
@@ -45,6 +48,12 @@ export async function run() {
       rows.map((row) => row.text).join('|'),
     )
     report.check('its header stat reads +2 / -0', stats.added === 2 && stats.deleted === 0, `+${String(stats.added)} -${String(stats.deleted)}`)
+    const untrackedPairs = splitDiffRows(rows)
+    report.check(
+      'a pure addition fills only the right column of each split row',
+      untrackedPairs.length === rows.length && untrackedPairs.every((pair) => pair.left === undefined && pair.right !== undefined),
+      `pairs=${String(untrackedPairs.length)}`,
+    )
 
     const patch = [
       'diff --git a/one.txt b/one.txt',
@@ -116,6 +125,14 @@ export async function run() {
       rewriteStats.added === 3 && rewriteStats.deleted === 5,
       `+${String(rewriteStats.added)} -${String(rewriteStats.deleted)}`,
     )
+    const rewritePairs = splitDiffRows(rewriteRows)
+    const modPairs = rewritePairs.filter((pair) => pair.left?.kind === 'mod' || pair.right?.kind === 'mod')
+    report.check(
+      'rewrite pairs share one split row by their pair id',
+      modPairs.length === 3 && modPairs.every((pair) => pair.left?.kind === 'mod' && pair.right?.kind === 'mod'
+        && pair.left.pair === pair.right.pair),
+      `pairs=${String(rewritePairs.length)} modPairs=${String(modPairs.length)}`,
+    )
 
     // Rows with nothing in common stay a deletion and an addition: pairing
     // them would tint both as rewrites and highlight the whole line.
@@ -136,6 +153,13 @@ export async function run() {
       'unrelated rows stay a pure deletion and a pure addition',
       unrelatedRows.every((row) => row.kind !== 'mod'),
       unrelatedRows.map((row) => row.kind).join(','),
+    )
+    const unrelatedPairs = splitDiffRows(unrelatedRows)
+    report.check(
+      'unrelated deletions and additions pair across the split columns',
+      unrelatedPairs.length === 2
+        && unrelatedPairs.every((pair) => pair.left?.kind === 'del' && pair.right?.kind === 'add'),
+      `pairs=${String(unrelatedPairs.length)}`,
     )
   } finally {
     await rm(dir, { recursive: true, force: true })

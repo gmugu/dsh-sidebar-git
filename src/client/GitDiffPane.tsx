@@ -9,7 +9,10 @@
  * readers, redaction) is deliberately not carried over.
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { IconCloseOutlineRegular, IconInspectOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  IconCloseOutlineRegular, IconCompareSplitOutlineRegular,
+  IconInspectOutlineRegular, IconRefreshOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionScope } from './api.ts'
 import { api } from './api.ts'
 import { t } from './locales.ts'
@@ -45,6 +48,9 @@ export interface GitDiffPaneProps {
   /** The persisted pane height in px, or null while the pane has never been
    *  dragged (it then takes half of the panel). */
   height: number | null
+  /** Draw text diffs as left/right columns instead of a unified list. */
+  split: boolean
+  onSplitChange: (split: boolean) => void
   onHeightCommit: (height: number) => void
   /** Open the changed file's live worktree contents in the Sidebar's file
    *  resource tab; absent when the caller cannot open one (commit targets,
@@ -53,7 +59,7 @@ export interface GitDiffPaneProps {
   onClose: () => void
 }
 
-export function GitDiffPane({ target, scope, height, onHeightCommit, onOpenOriginal, onClose }: GitDiffPaneProps) {
+export function GitDiffPane({ target, scope, height, split, onSplitChange, onHeightCommit, onOpenOriginal, onClose }: GitDiffPaneProps) {
   // ── Git target loading (mirrors the upstream diff tab: staged-side
   //    fallback, the untracked full-addition fallback, refresh by tick).
   //    Every visited target is fetched fresh: for an untracked file that is one
@@ -313,6 +319,17 @@ export function GitDiffPane({ target, scope, height, onHeightCommit, onOpenOrigi
             {stats.deleted > 0 && <span className={diffCss.statDel}>−{String(stats.deleted)}</span>}
           </span>
         )}
+        <button
+          type="button"
+          className={css.iconButton}
+          data-active={split ? 'true' : undefined}
+          aria-pressed={split}
+          aria-label={split ? t('diffSwitchUnified') : t('diffSwitchSplit')}
+          title={split ? t('diffSwitchUnified') : t('diffSwitchSplit')}
+          onClick={() => { onSplitChange(!split) }}
+        >
+          <IconCompareSplitOutlineRegular size={14} />
+        </button>
         {onOpenOriginal !== undefined && !worktreeFileDeleted && (
           <button
             type="button"
@@ -369,6 +386,7 @@ export function GitDiffPane({ target, scope, height, onHeightCommit, onOpenOrigi
                   diff={diffText ?? ''}
                   resolveFold={foldLoader}
                   startFolded={gitRef.kind === 'commit'}
+                  split={split}
                   parsedFiles={parsedPatch === null ? undefined : parsedPatch.files}
                   untrackedPath={untracked !== undefined && gitRef.kind === 'worktree' ? gitRef.path : undefined}
                   untrackedContent={untracked}

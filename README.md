@@ -51,6 +51,10 @@ restart before the new client-module generation is served.
   keeps `paneHeight: null` until a real resize), staged-side fallback, untracked
   full-addition fallback, hunk-fold expansion, and a one-line notice when a
   document cannot be shown whole (a read capped at 2 MiB, or a binary file).
+  Text comparisons open in **side-by-side** mode (old line on the left, new line
+  on the right, with rewrite highlights paired by content); the header's split
+  button switches back to the unified list, and the choice is kept in the
+  session store.
   A commit patch opens fully folded (its headers still carry each file's path,
   badge and ±counts); a worktree preview — always the single change that was
   clicked — opens.
