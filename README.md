@@ -14,6 +14,9 @@ Node ≥ 20.
 
 - **DSH Web UI**: Plugins page → install a bundle, target
   `https://github.com/gmugu/dsh-sidebar-git`.
+- **DeepSeek Desktop**: the same bundle installs through the app's Plugins
+  page into its `desktop` profile; the panel and its host routes then run in
+  the app's local dsh process.
 - **`plugin_manager` tool**: `install_bundle` with the same target.
 
 With HMR enabled the new bundle composes immediately; otherwise it loads on
@@ -26,6 +29,15 @@ restart before the new client-module generation is served.
   capsule (its `order` is 15, between the workspace-files and new-terminal
   capsules — a tie there would fall back to plugin activation order and let the
   capsule drift between rows), reachable from the panel's "+" add control.
+- A global open/focus command appears in **Settings → Shortcuts**:
+  `Ctrl+Alt+D` on Windows and Linux (Desktop and Web), `Cmd+Shift+D` on macOS
+  Desktop (where `Cmd+Option+D` belongs to the Dock), and `Cmd+Option+D` on
+  macOS Web. Linux Web leaves it unbound because of the browser's default
+  allowlist. These profiles follow the **browser's device**, not the operating
+  system hosting the DSH server: a Linux-hosted Web UI opened from a
+  Windows/macOS browser still gets the Windows/macOS default. If a future DSH
+  command claims the same default, the command is
+  still registered without a default key so the panel never fails to mount.
 - The Git lens feature set: staged/unstaged file lists with a bulk action per
   section (stage all / unstage all, plus **discard all** on the unstaged side,
   which the confirm modal itemises as tracked resets and untracked deletions),

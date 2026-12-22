@@ -114,8 +114,27 @@ if (def.guide[0].icon() === undefined) throw new Error('guide icon must render')
 // ── The global open/focus shortcut ─────────────────────────────────────────
 if (registered.shortcuts.length !== 1) throw new Error(`expected 1 shortcut command, got ${registered.shortcuts.length}`)
 const cmd = registered.shortcuts[0]
-console.log('shortcut id:', cmd.id, '| default (web:windows):', cmd.defaults['web:windows'].modifiers.join('+'), cmd.defaults['web:windows'].code)
+const COMMAND_ID_PATTERN = /^[a-z][a-zA-Z0-9-]*(?:\.[a-zA-Z][a-zA-Z0-9-]*)+$/u
+if (!COMMAND_ID_PATTERN.test(cmd.id)) {
+  throw new Error(`shortcut id must satisfy DSH's dotted command pattern, got ${cmd.id}`)
+}
+console.log('shortcut id:', cmd.id)
+console.log('shortcut defaults:', Object.entries(cmd.defaults)
+  .map(([profile, binding]) => `${profile}=${binding.modifiers.join('+')}+${binding.code}`).join(' | '))
 if (cmd.id !== def.guide[0].commandId) throw new Error('guide entry commandId must name the registered shortcut')
+for (const profile of ['desktop:macos']) {
+  const binding = cmd.defaults[profile]
+  // Cmd+Option+D is the macOS Dock shortcut; use Cmd+Shift+D on Desktop.
+  if (binding?.code !== 'KeyD' || binding?.modifiers?.join('+') !== 'primary+shift') {
+    throw new Error(`default binding for ${profile} must be primary+shift+D`)
+  }
+}
+for (const profile of ['desktop:windows', 'desktop:linux']) {
+  const binding = cmd.defaults[profile]
+  if (binding?.code !== 'KeyD' || binding?.modifiers?.join('+') !== 'primary+alt') {
+    throw new Error(`default binding for ${profile} must be primary+alt+D`)
+  }
+}
 for (const profile of ['web:macos', 'web:windows']) {
   const binding = cmd.defaults[profile]
   // rc.2's workspace claims KeyG+primary+alt for session.rename and register()
@@ -209,6 +228,62 @@ if (registered.tabs.length !== 1 || registered.panes.length !== 1 || registered.
   throw new Error('guarded-facade pass did not register everything')
 }
 console.log('GUARDED-FACADE PASS OK — no undeclared access, no ctx.inject wait')
+
+// ── Shortcut fallback pass: a rejected default registration must retry once
+//    without defaults and must not skip the tab/body/title registration. This
+//    is the difference between "hotkey unavailable" and "the whole panel is
+//    missing after a future DSH claims the default combination".
+const fallback = { calls: [], tabs: 0, injects: 0, registers: 0 }
+const warnings = []
+const originalWarn = console.warn
+const originalError = console.error
+console.warn = (...args) => { warnings.push(args) }
+console.error = (...args) => { warnings.push(args) }
+try {
+  mod.apply({
+    ...ctx,
+    shortcuts: {
+      register(command) {
+        fallback.calls.push(command)
+        if (command.defaults !== undefined) throw new Error('Conflicting shortcut defaults: test')
+        return () => {}
+      },
+    },
+    sidebarRightTabs: {
+      register() {
+        fallback.tabs += 1
+        return () => {}
+      },
+    },
+    slots: {
+      inject(key, callback) {
+        fallback.injects += 1
+        callback()
+        return { dispose: () => {} }
+      },
+      register() {
+        fallback.registers += 1
+        return { options: {} }
+      },
+    },
+    effect(body) {
+      const d = body()
+      return { dispose: () => { if (typeof d === 'function') d() } }
+    },
+  })
+} finally {
+  console.warn = originalWarn
+  console.error = originalError
+}
+if (fallback.tabs !== 1 || fallback.injects !== 2 || fallback.registers !== 2) {
+  throw new Error('a shortcut rejection must still register the tab type, body, and title')
+}
+if (fallback.calls.length !== 2) {
+  throw new Error(`expected a defaults retry, got ${fallback.calls.length} shortcut register call(s)`)
+}
+if (fallback.calls[1]?.defaults !== undefined) throw new Error('the retry must register without defaults')
+if (warnings.length === 0) throw new Error('the fallback must report why the defaults were dropped')
+console.log('SHORTCUT-FALLBACK PASS OK — rejected defaults leave a manually bindable command and a working panel')
 
 // ── Source-level parity the bundle cannot show (this project has no tsc step):
 //    every method the client calls must be a route the host answers, and both

@@ -13,6 +13,8 @@ DSH 原生右侧边栏里的独立 Git 面板标签页 —— 从
 
 - **DSH Web 界面**：插件页 → 安装 bundle，目标填
   `https://github.com/gmugu/dsh-sidebar-git`。
+- **DeepSeek 桌面版**：同一个 bundle 可在桌面版的插件页装入其 `desktop`
+  profile，面板与其 Host 路由随后运行在桌面版本地的 dsh 进程里。
 - **`plugin_manager` 工具**：`install_bundle`，target 同上。
 
 开启 HMR 时新 bundle 立即生效；未开启则在下一次组合时加载。替换已安装的
@@ -23,6 +25,13 @@ DSH 原生右侧边栏里的独立 Git 面板标签页 —— 从
 - 一个原生右侧边栏的页面型标签页（kind 为 `git`，extension 档），带引导胶囊
   （其 `order` 为 15，正好排在工作区文件与新建终端之间 —— 撞号会退化成按插件
   激活顺序排序，让胶囊在行与行之间漂移），可从面板的「+」添加入口打开。
+- 全局打开/聚焦命令会出现在**设置 → 快捷键**中：Windows 与 Linux（桌面版和
+  Web）为 `Ctrl+Alt+D`，macOS 桌面版为 `Cmd+Shift+D`（`Cmd+Option+D` 是系统
+  的 Dock 隐藏快捷键），macOS Web 保持 `Cmd+Option+D`；Linux Web 因浏览器默认
+  白名单限制而不设默认键。这里的 profile 跟随**浏览器所在设备**，而不是运行
+  DSH 服务的操作系统：Linux 服务器上的 Web UI 用 Windows/macOS 浏览器打开时，
+  仍然使用 Windows/macOS 的默认键。如果未来的 DSH 命令占用了同一组默认键，
+  插件仍会以「无默认键」注册该命令，不会导致面板挂载失败。
 - Git 视图的完整能力：已暂存/未暂存文件列表，每个分区各有一个批量操作
   （全部暂存 / 全部取消暂存，未暂存侧还有**全部回退**，确认弹窗会分别列出
   「已跟踪将被重置」与「未跟踪将被删除」的数量）；行内三个动作 —— 回退

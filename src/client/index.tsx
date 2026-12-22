@@ -32,8 +32,14 @@ import { createGitStore, type GitStoreActions, type GitStoreState, type GitUseSt
 /** This implementation's identity in the tab system (unique across registrations). */
 const TAB_ID = 'dsh-sidebar-git:git'
 
-/** The global command that opens/focuses the Git tab (shortcuts registry id). */
-const SHORTCUT_ID = 'dsh-sidebar-git:open'
+/**
+ * The global command that opens/focuses the Git tab (shortcuts registry id).
+ * Desktop validates command ids against DSH's dotted pattern before accepting
+ * the catalog; the old `dsh-sidebar-git:open` (a colon) was rejected there and
+ * could make the whole shortcut catalog unreadable. Keep this lowercase,
+ * dot-separated and free of colons.
+ */
+const SHORTCUT_ID = 'dsh-sidebar-git.open'
 
 /**
  * Required browser services. `sidebarRightTabs` must be declared here: direct
@@ -250,16 +256,17 @@ export function apply(ctx: ClientContextLike): void {
         id: SHORTCUT_ID,
         label: () => t('git'),
         aliases: ['git', 'git panel'],
-        // Ctrl+Alt+D (⌘+Alt+D on macOS): the files panel owns primary+alt+P;
-        // 'primary' expands to Meta on macOS and Control elsewhere. rc.2's
-        // workspace claims KeyG+primary+alt for session.rename, so the
-        // 0.2.3-era KeyG default moved to KeyD (D for Diff; unused by every
-        // shipped default). Linux web is
-        // deliberately undeclared: register() validates every profile at
-        // registration and Linux's web allowlist (Ctrl+/, Ctrl+Shift+,/.)
-        // rejects primary+alt, so an absent profile is the shipped pattern
-        // (files does the same); Linux users bind it in shortcut settings.
+        // D for Diff (unused by every shipped default). Windows/Linux keep
+        // Ctrl+Alt+D in Desktop and Web. macOS Desktop uses Cmd+Shift+D
+        // because Cmd+Option+D is the system Dock-hiding shortcut; macOS Web
+        // keeps the shipped Cmd+Option+D form. Linux web is deliberately
+        // undeclared: register() validates every profile and Linux's web
+        // allowlist (Ctrl+/, Ctrl+Shift+,/.) rejects primary+alt, so an
+        // absent profile is the shipped pattern (files does the same).
         defaults: {
+          'desktop:macos': { code: 'KeyD', modifiers: ['primary', 'shift'] },
+          'desktop:windows': { code: 'KeyD', modifiers: ['primary', 'alt'] },
+          'desktop:linux': { code: 'KeyD', modifiers: ['primary', 'alt'] },
           'web:macos': { code: 'KeyD', modifiers: ['primary', 'alt'] },
           'web:windows': { code: 'KeyD', modifiers: ['primary', 'alt'] },
         },
@@ -277,10 +284,20 @@ export function apply(ctx: ClientContextLike): void {
         try {
           return shortcuts.register(command)
         } catch (error) {
-          if (!/Conflicting shortcut defaults/.test(String(error))) throw error
-          console.warn('[dsh-sidebar-git] default shortcut keys are taken by a newer dsh command; registering without defaults:', error)
+          // A shortcut is a convenience, not a reason to lose the panel.
+          // Anything rejecting the preferred defaults (a shipped command
+          // claiming the keys, an older desktop bridge validating profiles
+          // differently, a future reserved combination) falls back to a
+          // defaults-less command: it stays in the command palette and
+          // shortcut settings for a manual binding.
+          console.warn('[dsh-sidebar-git] default shortcut keys were rejected; registering without defaults:', error)
           const { defaults: _omitted, ...withoutDefaults } = command
-          return shortcuts.register(withoutDefaults)
+          try {
+            return shortcuts.register(withoutDefaults)
+          } catch (retryError) {
+            console.error('[dsh-sidebar-git] shortcut registration failed; the panel remains usable:', retryError)
+            return () => {}
+          }
         }
       }, 'dsh-sidebar-git: git tab shortcut')
     } else {
