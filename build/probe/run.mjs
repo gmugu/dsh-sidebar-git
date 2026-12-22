@@ -9,12 +9,18 @@
 import { artifactsPresent } from './harness.mjs'
 import { run as hostDiscard } from './host-discard.mjs'
 import { run as hostFsRead } from './host-fsread.mjs'
+import { run as hostCommitMessage } from './host-commit-message.mjs'
 import { run as diffDoc } from './diff-doc.mjs'
 
 if (!(await artifactsPresent())) process.exit(1)
 
 let failures = 0
-for (const [name, probe] of [['host-discard', hostDiscard], ['host-fsread', hostFsRead], ['diff-doc', diffDoc]]) {
+for (const [name, probe] of [
+  ['host-discard', hostDiscard],
+  ['host-fsread', hostFsRead],
+  ['host-commit-message', hostCommitMessage],
+  ['diff-doc', diffDoc],
+]) {
   console.log(`\n=== probe: ${name} ===`)
   try {
     failures += await probe()

@@ -199,20 +199,122 @@
 
 .gitCommit {
   display: flex;
+  align-items: flex-start;
   gap: 6px;
   padding: 8px 12px;
   border-top: 1px solid var(--dsw-alias-border-l1);
-  align-items: center;
+}
+
+/* The field, not the textarea, owns the border/background. The textarea spans
+   the whole field so its scrollbar sits at the far right; the sparkle button
+   is overlaid in the padding lane to the LEFT of that scrollbar. */
+.gitCommitField {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  border: .5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.gitCommitField:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
 }
 
 .gitCommitInput {
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
+  min-height: 32px;
+  max-height: 132px;
+  /* Right padding reserves the lane for the AI button, leaving the scrollbar
+     at the field's right edge (about 8px wide below). */
+  padding: 5px 46px 5px 8px;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l2) transparent;
+}
+
+.gitCommitInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.gitCommitInput::-webkit-scrollbar {
+  width: 8px;
+}
+
+.gitCommitInput::-webkit-scrollbar-thumb {
+  background: var(--dsw-alias-border-l2);
+  border-radius: 4px;
+}
+
+.gitCommitInput::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gitCommitInput:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+/* Icon-only AI action inside the field, left of the textarea's scrollbar; its
+   accessible name carries the explanation and the sparkle pulses while a draft
+   is being generated. */
+.gitGenerateButton {
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.gitGenerateButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-brand-primary);
+}
+
+.gitGenerateButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.gitGenerateButton[data-loading='true'] {
+  opacity: 1;
+  color: var(--dsw-alias-brand-primary);
+}
+
+.gitGenerateButton[data-loading='true'] svg {
+  animation: dsh-commit-sparkle 1.1s ease-in-out infinite;
+}
+
+@keyframes dsh-commit-sparkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.08); }
 }
 
 .gitCommitButton {
   flex: none;
-  height: 26px;
+  height: 32px;
   padding: 0 12px;
   border: none;
   border-radius: 6px;
@@ -229,6 +331,24 @@
 .gitCommitButton:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+@media (pointer: coarse) {
+  .gitCommitInput {
+    min-height: 36px;
+    max-height: 160px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .gitCommitButton {
+    height: 36px;
+  }
+
+  .gitGenerateButton {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 /* A history row: line 1 = hash + subject, line 2 = ref badges + author/date
@@ -415,6 +535,7 @@
 /* Keyboard focus rings match the shared sidebar convention. */
 .gitLink:focus-visible, .gitRowMain:focus-visible, .gitLogRow:focus-visible,
 .gitCommitButton:focus-visible, .gitLogMore:focus-visible, .gitBranchSelect:focus-visible,
+.gitGenerateButton:focus-visible,
 .lensButton:focus-visible, .filterChip:focus-visible, .iconButton:focus-visible,
 .dragHandle:focus-visible {
   outline: 2px solid var(--dsw-alias-interactive-bg-hover-accent);

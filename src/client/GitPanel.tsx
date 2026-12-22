@@ -18,13 +18,13 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   Button, IconCopyOutlineRegular, IconPlusOutlineMedium,
-  IconRefreshOutlineRegular, Input, Menu, Modal, writeClipboard,
+  IconRefreshOutlineRegular, IconSparkleRegular, Menu, Modal, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { GitLogEntry, GitStatusEntry, SessionScope } from './api.ts'
-import { api } from './api.ts'
+import { api, SidebarApiError } from './api.ts'
 import { usePolling } from './use-polling.ts'
 import { baseName } from './paths.ts'
-import { relativeTime, t } from './locales.ts'
+import { currentLocale, relativeTime, t } from './locales.ts'
 import type { GitStoreActions, GitStoreState, GitUseStore } from './store.ts'
 import type { SidebarDiffRef } from './types.ts'
 import css from './changes.module.css'
@@ -170,6 +170,9 @@ export function GitPanel(props: GitPanelProps) {
   const commitMsg = useStore((state: GitStoreState) => state.commitMsg)
   const { status, worktrees, selectedWorktree, repoRoot, branchNames, logEntries, logEnded, error } = view
   const [busy, setBusy] = useState(false)
+  /** A model call is drafting the commit message (kept apart from the shared
+   *  busy flag so the sparkle can render its own loading state). */
+  const [generating, setGenerating] = useState(false)
   /** The panel's one error banner: commit, checkout, stage/unstage, discard and
    *  the history pager all report through it (there is no per-row error line). */
   const [actionError, setActionError] = useState<string | null>(null)
@@ -193,6 +196,23 @@ export function GitPanel(props: GitPanelProps) {
    *  re-trigger the mount effect — an N→N+1 fetch loop). */
   const chosenPathRef = useRef<string | undefined>(undefined)
   useEffect(() => { chosenPathRef.current = selectedWorktree }, [selectedWorktree])
+  /** Abort an in-flight AI draft when the tab body unmounts. */
+  const generationAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => { generationAbort.current?.abort() }, [])
+  /** The commit message textarea: grow with its lines (CSS caps the height,
+   *  then it scrolls) so a generated subject + body stays readable. */
+  const commitInputRef = useRef<HTMLTextAreaElement | null>(null)
+  useEffect(() => {
+    const fit = (): void => {
+      const node = commitInputRef.current
+      if (node === null) return
+      node.style.height = 'auto'
+      node.style.height = `${node.scrollHeight}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => { window.removeEventListener('resize', fit) }
+  }, [commitMsg])
   /** Silent polls since the last worktree re-list (see WORKTREE_RECHECK_TICKS). */
   const silentTickCount = useRef(0)
 
@@ -597,6 +617,32 @@ export function GitPanel(props: GitPanelProps) {
     )
   }
 
+  /** Draft one subject line for the staged changes; the model call is an
+   *  auxiliary request and never enters the conversation. */
+  const generateCommitMessage = async (): Promise<void> => {
+    if (busy || generating || stagedEntries.length === 0) return
+    setBusy(true)
+    setGenerating(true)
+    setActionError(null)
+    setPushedSummary(null)
+    const controller = new AbortController()
+    generationAbort.current = controller
+    try {
+      const { message } = await api.gitCommitMessage(gitScope, selectedWorktree, currentLocale(), controller.signal)
+      if (!controller.signal.aborted) actions.setCommitMsg(message)
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        setActionError(reason instanceof SidebarApiError && reason.code === 'ai-unavailable'
+          ? t('generateCommitMessageUnavailable')
+          : `${t('generateCommitMessageFailed')}: ${errorMessage(reason)}`)
+      }
+    } finally {
+      if (generationAbort.current === controller) generationAbort.current = null
+      setGenerating(false)
+      setBusy(false)
+    }
+  }
+
   return (
     <div className={css.git}>
       {worktrees.length > 1 && (
@@ -696,16 +742,39 @@ export function GitPanel(props: GitPanelProps) {
           </div>
 
           <div className={css.gitCommit}>
-            <Input
-              className={css.gitCommitInput}
-              placeholder={t('commitPlaceholder')}
-              value={commitMsg}
-              disabled={busy}
-              onChange={(event) => { actions.setCommitMsg(event.target.value); setActionError(null) }}
-              onKeyDown={(event) => {
-                if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') void commit()
-              }}
-            />
+            <div className={css.gitCommitField}>
+              <textarea
+                ref={commitInputRef}
+                className={css.gitCommitInput}
+                rows={1}
+                placeholder={generating ? t('generatingCommitMessage') : t('commitPlaceholder')}
+                value={commitMsg}
+                disabled={busy}
+                onChange={(event) => { actions.setCommitMsg(event.target.value); setActionError(null) }}
+                onKeyDown={(event) => {
+                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                    event.preventDefault()
+                    void commit()
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className={css.gitGenerateButton}
+                data-loading={generating ? 'true' : undefined}
+                aria-label={generating ? t('generatingCommitMessage') : t('generateCommitMessageHint')}
+                aria-busy={generating}
+                title={generating
+                  ? t('generatingCommitMessage')
+                  : stagedEntries.length === 0
+                    ? t('generateNeedsStaged')
+                    : t('generateCommitMessageHint')}
+                disabled={busy || stagedEntries.length === 0}
+                onClick={() => { void generateCommitMessage() }}
+              >
+                <IconSparkleRegular size={14} />
+              </button>
+            </div>
             <button
               type="button"
               className={css.gitCommitButton}

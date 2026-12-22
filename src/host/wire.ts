@@ -23,6 +23,8 @@ export type SidebarErrorCode =
   | 'subagents-unavailable'
   | 'settings-rejected'
   | 'settings-conflict'
+  | 'ai-unavailable'
+  | 'ai-error'
   | 'internal'
 
 /** One API failure with its wire code and HTTP status. */

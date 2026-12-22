@@ -149,6 +149,12 @@ export const api = {
     call<{ ok: true }>('git.unstage', gitPayload(scope, worktree, { ...(path !== undefined ? { path } : {}) })),
   gitCommit: (scope: SessionScope, message: string, worktree?: string) =>
     call<{ ok: true }>('git.commit', gitPayload(scope, worktree, { message })),
+  /** Draft one commit subject for the staged changes with the session's AI
+   *  model (falling back to the deployment default). */
+  gitCommitMessage: (scope: SessionScope, worktree?: string, locale?: string, signal?: AbortSignal) =>
+    call<{ message: string }>('git.commit-message', gitPayload(scope, worktree, {
+      ...(locale !== undefined && locale !== '' ? { locale } : {}),
+    }), signal),
   /** Push the current branch to its upstream; resolves with the porcelain
    *  per-ref result text (the panel shows its first line). */
   gitPush: (scope: SessionScope, worktree?: string) =>

@@ -30,6 +30,7 @@ const requireStubs = {
     Button: () => null, Input: () => null, Menu: () => null, Modal: () => null,
     IconCloseOutlineRegular: () => null, IconCopyOutlineRegular: () => null,
     IconPlusOutlineMedium: () => null, IconRefreshOutlineRegular: () => null,
+    IconSparkleRegular: () => null,
     IconBranchOutlineRegular: () => null,
     writeClipboard: () => {},
   },

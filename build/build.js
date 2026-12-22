@@ -87,12 +87,18 @@ const cssModulePlugin = {
       const js = [
         `const css = ${JSON.stringify(css)};`,
         `const tagId = ${JSON.stringify(tagId)};`,
-        'if (typeof document !== "undefined" && document.querySelector(\'style[data-plugin-css="\' + tagId + \'"]\') === null) {',
-        '  const tag = document.createElement("style");',
-        `  tag.dataset.plugin = ${JSON.stringify(PACKAGE_ID)};`,
-        '  tag.dataset.pluginCss = tagId;',
+        'if (typeof document !== "undefined") {',
+        '  let tag = document.querySelector(\'style[data-plugin-css="\' + tagId + \'"]\');',
+        '  if (tag === null) {',
+        '    tag = document.createElement("style");',
+        `    tag.dataset.plugin = ${JSON.stringify(PACKAGE_ID)};`,
+        '    tag.dataset.pluginCss = tagId;',
+        '    document.head.appendChild(tag);',
+        '  }',
+        // A hot-reloaded module re-runs this code without a page refresh; the
+        // existing tag must receive the new CSS or the fresh DOM keeps the old
+        // rules (the first version of the AI button shipped exactly that way).
         '  tag.textContent = css;',
-        '  document.head.appendChild(tag);',
         '}',
         'module.exports = ' + mapLiteral(map) + ';',
       ].join('\n')

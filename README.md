@@ -31,9 +31,22 @@ restart before the new client-module generation is served.
   which the confirm modal itemises as tracked resets and untracked deletions),
   three inline row actions — discard (a tracked path resets to the index, an
   untracked one is deleted, both behind the confirm modal), stage (`+`) and
-  unstage (`−`) — a commit box, branch switch, worktree + child-repo selectors,
-  and VSCode-like history (lazy paging, ref decorations; the commit-history rows
-  keep a right-click menu for view/diff/copy/revert/cherry-pick).
+  unstage (`−`) — a multi-line commit box with an AI sparkle, push, branch switch,
+  worktree + child-repo selectors, and VSCode-like history (lazy paging, ref
+  decorations; the commit-history rows keep a right-click menu for
+  view/diff/copy/revert/cherry-pick).
+- **AI commit-message drafts**: the sparkle button inside the multi-line commit
+  message field asks the session's current model — falling back to the deployment
+  default — for a commit message: a one-line subject plus an optional short
+  body. The auxiliary call sees the staged file list, the last eight commit
+  subjects and up to 16,000 characters of the staged diff, selects the route's
+  least supported reasoning effort, and the reply is cleaned into plain text
+  (subject, blank line, optional body) in the draft before you edit or commit
+  it. The composer stays one row; the icon-only AI button sits inside the field
+  at every width. Only staged changes are described and the model call
+  never enters the conversation log. Without an LLM adapter or a selected
+  model, the action reports `ai-unavailable` and the rest of the panel keeps
+  working.
 - The shared bottom diff pane: half the panel until it is dragged (the store
   keeps `paneHeight: null` until a real resize), staged-side fallback, untracked
   full-addition fallback, hunk-fold expansion, and a one-line notice when a
@@ -41,12 +54,15 @@ restart before the new client-module generation is served.
   A commit patch opens fully folded (its headers still carry each file's path,
   badge and ±counts); a worktree preview — always the single change that was
   clicked — opens.
-- **No network, ever**: the panel runs `git` locally and reads files; it never
-  fetches, pulls or pushes, and it has no remote UI. Nothing it does can touch
-  a remote.
+- **Local by default; network only on your action**: status, diffs, history and
+  discard run `git` locally and read files. Push sends the current branch to its
+  upstream only when you press Push, and the AI sparkle sends the staged excerpt
+  above to the model provider configured in DSH. The panel never fetches or
+  pulls, and it has no remote UI.
 - Host routes under **`/git-panel/api/`** (own prefix; coexists with
   dsh-better-sidebar's `/sidebar/api`): `git.status/diff/stage/unstage/commit/
-  branch/checkout/log/commit-diff/show/worktrees/discard/revert/cherry-pick`
+  commit-message/push/branch/checkout/log/commit-diff/show/worktrees/discard/
+  revert/cherry-pick`
   + `fs.read` (untracked fallback; text and binary reads both report the real
   `size` and a `truncated` flag). Every command runs with `-C` on the
   session's working directory; optional worktree/repo targets are validated
@@ -75,7 +91,7 @@ each other:
 ```
 node build/build.js                                # rebuild lib/ (runs the export audit)
 node build/dry-run.mjs                             # exported face + registrations + guard-facade + route/locale parity
-node build/probe/run.mjs                           # host discard + fs.read routes + diff-document model
+node build/probe/run.mjs                           # host discard/fs.read/commit-message routes + diff-document model
 ```
 
 Deployment is **in place**: this repository lives directly at
