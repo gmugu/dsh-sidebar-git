@@ -25,6 +25,7 @@ import { api, SidebarApiError } from './api.ts'
 import { usePolling } from './use-polling.ts'
 import { baseName } from './paths.ts'
 import { currentLocale, relativeTime, t } from './locales.ts'
+import { pruneSelection, selectionAfterClick } from './selection.ts'
 import type { GitStoreActions, GitStoreState, GitUseStore } from './store.ts'
 import type { SidebarDiffRef } from './types.ts'
 import css from './changes.module.css'
@@ -139,6 +140,9 @@ interface ConfirmState {
 /** History batch size: the log loads lazily in pages so a long history never
  *  floods the panel at once (the end of the log is reached by paging). */
 const LOG_BATCH = 20
+/** Stable empty fallbacks for a store instance created before file selection. */
+const NO_FILE_SELECTION: GitStoreState['fileSelection'] = { staged: [], unstaged: [] }
+const NO_SELECTION_ANCHOR: GitStoreState['selectionAnchor'] = { staged: null, unstaged: null }
 
 /** Every Nth silent poll re-lists worktrees (and re-runs auto-selection): the
  *  2s tick only needs the selected checkout's STATUS, and re-listing spawned
@@ -168,6 +172,8 @@ export function GitPanel(props: GitPanelProps) {
   // component state would be discarded on every switch.
   const view = useStore((state: GitStoreState) => state.view)
   const commitMsg = useStore((state: GitStoreState) => state.commitMsg)
+  const fileSelection = useStore((state: GitStoreState) => state.fileSelection) ?? NO_FILE_SELECTION
+  const selectionAnchor = useStore((state: GitStoreState) => state.selectionAnchor) ?? NO_SELECTION_ANCHOR
   const { status, worktrees, selectedWorktree, repoRoot, branchNames, logEntries, logEnded, error } = view
   const [busy, setBusy] = useState(false)
   /** A model call is drafting the commit message (kept apart from the shared
@@ -213,6 +219,19 @@ export function GitPanel(props: GitPanelProps) {
     window.addEventListener('resize', fit)
     return () => { window.removeEventListener('resize', fit) }
   }, [commitMsg])
+  // Drop rows that disappeared (stage/unstage/discard/commit or an external
+  // git change); rows that survived keep their selection and range anchor.
+  useEffect(() => {
+    const entries = status?.entries ?? []
+    const staged = pruneSelection(fileSelection.staged, selectionAnchor.staged, entries.filter(isStagedEntry))
+    const unstaged = pruneSelection(fileSelection.unstaged, selectionAnchor.unstaged, entries.filter(isUnstagedEntry))
+    if (staged.paths.length !== fileSelection.staged.length || staged.anchor !== selectionAnchor.staged) {
+      actions.setFileSelection('staged', staged.paths, staged.anchor)
+    }
+    if (unstaged.paths.length !== fileSelection.unstaged.length || unstaged.anchor !== selectionAnchor.unstaged) {
+      actions.setFileSelection('unstaged', unstaged.paths, unstaged.anchor)
+    }
+  }, [status, fileSelection, selectionAnchor, actions])
   /** Silent polls since the last worktree re-list (see WORKTREE_RECHECK_TICKS). */
   const silentTickCount = useRef(0)
 
@@ -570,20 +589,90 @@ export function GitPanel(props: GitPanelProps) {
 
   const stagedEntries = (status?.entries ?? []).filter(isStagedEntry)
   const unstagedEntries = (status?.entries ?? []).filter(isUnstagedEntry)
+  const stagedSelection = new Set(fileSelection.staged)
+  const unstagedSelection = new Set(fileSelection.unstaged)
+  const selectedStagedEntries = stagedEntries.filter(entry => stagedSelection.has(entry.path))
+  const selectedUnstagedEntries = unstagedEntries.filter(entry => unstagedSelection.has(entry.path))
+
+  /** Row click: plain replaces, Ctrl/Cmd toggles, Shift extends from the
+   *  section's anchor. The clicked row is still the preview target. */
+  const selectEntry = (event: MouseEvent<HTMLButtonElement>, entry: GitStatusEntry, staged: boolean): void => {
+    const side = staged ? 'staged' : 'unstaged'
+    const next = selectionAfterClick({
+      entries: staged ? stagedEntries : unstagedEntries,
+      current: staged ? fileSelection.staged : fileSelection.unstaged,
+      anchor: staged ? selectionAnchor.staged : selectionAnchor.unstaged,
+      path: entry.path,
+      additive: event.ctrlKey || event.metaKey,
+      range: event.shiftKey,
+    })
+    actions.setFileSelection(side, next.paths, next.anchor)
+    onPreview(worktreeRefOf(entry, staged))
+  }
+
+  /** Stage or unstage every selected row of one section, sequentially (each
+   *  git call takes the index lock). */
+  const moveSelected = async (staged: boolean): Promise<void> => {
+    const entries = staged ? selectedStagedEntries : selectedUnstagedEntries
+    if (busy || entries.length === 0) return
+    setBusy(true)
+    setActionError(null)
+    try {
+      for (const entry of entries) {
+        if (staged) await api.gitUnstage(gitScope, entry.path, selectedWorktree)
+        else await api.gitStage(gitScope, entry.path, selectedWorktree)
+      }
+      actions.setFileSelection(staged ? 'staged' : 'unstaged', [], null)
+      await refresh()
+    } catch (reason) {
+      setActionError(errorMessage(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Discard the selected unstaged rows behind the shared confirm modal. */
+  const discardSelected = (): void => {
+    const entries = selectedUnstagedEntries
+    if (entries.length === 0) return
+    const tracked = entries.filter(entry => !isUntracked(entry)).length
+    const untracked = entries.length - tracked
+    runConfirmed({
+      title: t('discardSelectedTitle'),
+      description: t('discardAllDesc', { tracked, untracked }),
+      confirmLabel: t('discardSelected'),
+      onConfirm: async () => {
+        for (const entry of entries) {
+          await api.gitDiscard(gitScope, entry.path, selectedWorktree)
+        }
+        actions.setFileSelection('unstaged', [], null)
+      },
+    })
+  }
 
   const renderEntry = (entry: GitStatusEntry, staged: boolean): ReactNode => {
-    const selected = isPreviewedWorktree(entry, staged)
+    const selected = (staged ? stagedSelection : unstagedSelection).has(entry.path)
+    const selectedCount = staged ? selectedStagedEntries.length : selectedUnstagedEntries.length
+    // A row action on a selected row applies to the whole selection when
+    // more than one row is selected (VS Code's SCM-list behavior).
+    const bulk = selected && selectedCount > 1
+    const previewed = isPreviewedWorktree(entry, staged)
+    const discardLabel = bulk ? t('discardSelected') : isUntracked(entry) ? t('deleteFile') : t('discard')
+    const stageLabel = bulk
+      ? (staged ? t('unstageSelected') : t('stageSelected'))
+      : (staged ? t('unstage') : t('stage'))
     return (
       <div
         key={`${staged ? 's' : 'u'}:${entry.path}`}
         className={css.gitRow}
         data-selected={selected ? 'true' : undefined}
+        data-preview={previewed ? 'true' : undefined}
       >
         <button
           type="button"
           className={css.gitRowMain}
           title={entry.path}
-          onClick={() => { onPreview(worktreeRefOf(entry, staged)) }}
+          onClick={(event) => { selectEntry(event, entry, staged) }}
         >
           <span className={css.gitBadge} data-letter={badgeOf(entry)}>{badgeOf(entry)}</span>
           <span className={css.gitName}>{entry.path}</span>
@@ -595,10 +684,13 @@ export function GitPanel(props: GitPanelProps) {
             type="button"
             className={css.iconButton}
             data-danger="true"
-            aria-label={isUntracked(entry) ? t('deleteFile') : t('discard')}
-            title={isUntracked(entry) ? t('deleteFile') : t('discard')}
+            aria-label={discardLabel}
+            title={discardLabel}
             disabled={busy}
-            onClick={() => { discardEntry(entry) }}
+            onClick={() => {
+              if (bulk) discardSelected()
+              else discardEntry(entry)
+            }}
           >
             <DiscardGlyph />
           </button>
@@ -606,10 +698,13 @@ export function GitPanel(props: GitPanelProps) {
         <button
           type="button"
           className={css.iconButton}
-          aria-label={staged ? t('unstage') : t('stage')}
-          title={staged ? t('unstage') : t('stage')}
+          aria-label={stageLabel}
+          title={stageLabel}
           disabled={busy}
-          onClick={() => { void stageEntry(entry, staged) }}
+          onClick={() => {
+            if (bulk) void moveSelected(staged)
+            else void stageEntry(entry, staged)
+          }}
         >
           {staged ? <MinusGlyph /> : <IconPlusOutlineMedium />}
         </button>

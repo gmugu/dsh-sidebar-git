@@ -96,6 +96,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* A destructive bulk action keeps the link's size and turns red. */
@@ -125,6 +126,11 @@
 
 .gitRow[data-selected='true'] {
   background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* The preview target is independent of (and can outlive) a multi-selection. */
+.gitRow[data-preview='true'] {
+  box-shadow: inset 2px 0 0 var(--dsw-alias-brand-primary);
 }
 
 .gitRowMain {

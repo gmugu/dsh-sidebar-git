@@ -172,12 +172,15 @@ if (bodyReg.options.store === undefined) throw new Error('the body registration 
 if (storeSpecs.length !== 1) throw new Error(`expected exactly one defineStore declaration, got ${storeSpecs.length}`)
 const spec = storeSpecs[0]
 if (typeof spec.init !== 'function') throw new Error('store spec needs init()')
-for (const action of ['publish', 'setCommitMsg', 'setPreview', 'setPaneHeight', 'setDiffSplit', 'resetScope']) {
+for (const action of ['publish', 'setCommitMsg', 'setPreview', 'setPaneHeight', 'setDiffSplit', 'setFileSelection', 'resetScope']) {
   if (typeof spec.actions?.[action] !== 'function') throw new Error(`store spec is missing action "${action}"`)
 }
 const draft = spec.init()
-if (draft.view?.status !== null || draft.commitMsg !== '' || draft.preview !== null || draft.paneHeight !== null || draft.diffSplit !== true) {
-  throw new Error('store init() must start with an empty view, no draft, no preview, an unsized pane, split diff on')
+if (draft.view?.status !== null || draft.commitMsg !== '' || draft.preview !== null || draft.paneHeight !== null
+  || draft.diffSplit !== true || draft.fileSelection?.staged?.length !== 0
+  || draft.fileSelection?.unstaged?.length !== 0 || draft.selectionAnchor?.staged !== null
+  || draft.selectionAnchor?.unstaged !== null) {
+  throw new Error('store init() must start empty with split diff on and no file selection')
 }
 if (draft.scopeKey !== '') throw new Error('store init() must start with an unapplied scope')
 spec.actions.publish(draft, { status: { isRepo: true, entries: [] }, error: null })
@@ -188,13 +191,28 @@ if (draft.view.status?.isRepo !== true) throw new Error('publish must patch the 
 if (draft.commitMsg !== 'wip') throw new Error('setCommitMsg must replace the draft')
 if (draft.paneHeight !== 420) throw new Error('setPaneHeight must commit the height')
 if (draft.diffSplit !== false) throw new Error('setDiffSplit must store the layout choice')
+spec.actions.setFileSelection(draft, 'staged', ['a.txt'], 'a.txt')
+if (draft.fileSelection.staged[0] !== 'a.txt' || draft.selectionAnchor.staged !== 'a.txt') {
+  throw new Error('setFileSelection must store the selected paths and anchor')
+}
+spec.actions.setFileSelection(draft, 'unstaged', ['b.txt'], 'b.txt')
+if (draft.fileSelection.unstaged[0] !== 'b.txt' || draft.selectionAnchor.unstaged !== 'b.txt') {
+  throw new Error('setFileSelection must store the other section')
+}
+if (draft.fileSelection.staged.length !== 0 || draft.selectionAnchor.staged !== null) {
+  throw new Error('selecting one section must clear the other section')
+}
 spec.actions.setPreview(draft, { kind: 'commit', hash: 'abc', hashFull: 'a'.repeat(40), subject: 's' })
 if (draft.preview?.kind !== 'commit') throw new Error('setPreview must store the ref')
 // `resetScope` marks a genuinely changed scope and drops the old selection.
 spec.actions.resetScope(draft, 's1\u0000D:/y')
 if (draft.scopeKey !== 's1\u0000D:/y') throw new Error('resetScope must record the new scope')
 if (draft.view.selectedWorktree !== undefined) throw new Error('resetScope must drop the checkout selection')
-console.log('store spec: init + 6 actions verified ✓')
+if (draft.fileSelection.staged.length !== 0 || draft.fileSelection.unstaged.length !== 0
+  || draft.selectionAnchor.staged !== null || draft.selectionAnchor.unstaged !== null) {
+  throw new Error('resetScope must drop the old selection and anchor')
+}
+console.log('store spec: init + 7 actions verified ✓')
 if (registered.titles.length !== 1) throw new Error('title slot not registered')
 console.log('APPLY MOCK OK')
 

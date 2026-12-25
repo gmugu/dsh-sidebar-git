@@ -46,6 +46,10 @@ export interface GitStoreState {
   paneHeight: number | null
   /** Whether the preview pane draws text diffs side by side; starts enabled. */
   diffSplit: boolean
+  /** Windows-style file-list selection, kept per section (paths only). */
+  fileSelection: { staged: string[]; unstaged: string[] }
+  /** Last anchor click per section, for Shift range selection. */
+  selectionAnchor: { staged: string | null; unstaged: string | null }
   /**
    * The session scope (sessionId + cwd) this state was last used under.
    * Kept here, not in a component ref, so a remount can tell "same scope,
@@ -85,6 +89,8 @@ export interface GitStoreActions {
   setPaneHeight(height: number): void
   /** Switch the preview between side-by-side and unified diff layouts. */
   setDiffSplit(split: boolean): void
+  /** Replace one section's selected paths and range anchor. */
+  setFileSelection(side: 'staged' | 'unstaged', paths: string[], anchor: string | null): void
   /** Mark the scope this state now belongs to, dropping the old checkout
    *  selection (only a real scope change calls this). */
   resetScope(scopeKey: string): void
@@ -112,6 +118,8 @@ export function createGitStore(): GitStoreHandle {
       preview: null,
       paneHeight: null,
       diffSplit: true,
+      fileSelection: { staged: [], unstaged: [] },
+      selectionAnchor: { staged: null, unstaged: null },
       scopeKey: '',
     }),
     actions: {
@@ -130,9 +138,24 @@ export function createGitStore(): GitStoreHandle {
       setDiffSplit: (draft: GitStoreState, split: boolean) => {
         draft.diffSplit = split
       },
+      setFileSelection: (draft: GitStoreState, side: 'staged' | 'unstaged', paths: string[], anchor: string | null) => {
+        draft.fileSelection[side] = paths
+        draft.selectionAnchor[side] = anchor
+        // Only one section may own a selection at a time; picking in one
+        // clears the other section's paths and range anchor.
+        if (paths.length > 0) {
+          const other = side === 'staged' ? 'unstaged' : 'staged'
+          draft.fileSelection[other] = []
+          draft.selectionAnchor[other] = null
+        }
+      },
       resetScope: (draft: GitStoreState, scopeKey: string) => {
         draft.scopeKey = scopeKey
         draft.view.selectedWorktree = undefined
+        draft.fileSelection.staged = []
+        draft.fileSelection.unstaged = []
+        draft.selectionAnchor.staged = null
+        draft.selectionAnchor.unstaged = null
       },
     },
   })

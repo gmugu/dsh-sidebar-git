@@ -47,6 +47,13 @@ restart before the new client-module generation is served.
   worktree + child-repo selectors, and VSCode-like history (lazy paging, ref
   decorations; the commit-history rows keep a right-click menu for
   view/diff/copy/revert/cherry-pick).
+- Staged and unstaged rows support VS Code-style selection: a plain click
+  selects one row (clicking an already-selected row toggles it off),
+  Ctrl/Cmd-click toggles rows, and Shift-click selects the contiguous range
+  from the last anchor (Shift+Ctrl/Cmd adds that range). Only one section can
+  hold a selection at a time; while multiple rows are selected, clicking the
+  stage, unstage, or discard button on any selected row applies that action to
+  every selected row. Existing whole-section actions stay available.
 - **AI commit-message drafts**: the sparkle button inside the multi-line commit
   message field asks the session's current model — falling back to the deployment
   default — for a commit message: a one-line subject plus an optional short
